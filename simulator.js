@@ -113,15 +113,21 @@ function showItemInfo(key) {
     ? renderDescription(description)
     : "ไม่พบคำอธิบายใน iteminfo ของไคลเอนต์");
   const source = $("item-info-source");
-  const fromCommunity = item.descriptionSource === "roenglishre";
+  const databaseUrl = item.id ? `https://www.divine-pride.net/database/item/${item.id}` : "";
+  const credits = {
+    roenglishre: ["ROenglishRE", "https://github.com/llchrisll/ROenglishRE"],
+    divinepride: ["Divine Pride (dpRO)", databaseUrl],
+  };
+  const credit = credits[item.descriptionSource];
   source.hidden = !item.descriptionSource;
-  source.textContent = fromCommunity ? "คำแปลอังกฤษจาก " : "คำแปลฉบับทดลองจาก Item Info เกาหลี";
-  if (fromCommunity) {
-    const credit = elt("a", "ROenglishRE");
-    credit.href = "https://github.com/llchrisll/ROenglishRE";
-    credit.target = "_blank";
-    credit.rel = "noopener noreferrer";
-    source.append(credit);
+  source.textContent = credit ? "คำแปลอังกฤษจาก " : "คำแปลฉบับทดลองจาก Item Info เกาหลี";
+  if (credit) {
+    const [label, url] = credit;
+    const link = elt("a", label);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    source.append(link);
   }
   const korean = $("item-info-korean");
   korean.open = false;
@@ -129,8 +135,8 @@ function showItemInfo(key) {
   $("item-info-korean-text").replaceChildren();
   if (!korean.hidden) $("item-info-korean-text").append(renderDescription(item.description));
   const databaseLink = $("item-info-divine-pride");
-  databaseLink.hidden = !item.id;
-  if (item.id) databaseLink.href = `https://www.divine-pride.net/database/item/${item.id}`;
+  databaseLink.hidden = !databaseUrl;
+  if (databaseUrl) databaseLink.href = databaseUrl;
   $("item-info").showModal();
   body.parentElement.scrollTop = 0;
 }
