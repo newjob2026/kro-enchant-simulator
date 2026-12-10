@@ -74,6 +74,10 @@ function renderDescription(lines) {
   for (const line of lines) {
     // Retain the visible captions of client links and omit their metadata.
     const clean = line.replace(/<INFO>[\s\S]*?<\/INFO>/gi, "").replace(/<\/?(?:NAVI|TIPBOX|URL)>/gi, "");
+    if (/^_{3,}$/.test(clean.trim())) {
+      fragment.append(document.createTextNode("\n"));
+      continue;
+    }
     for (const part of clean.split(/(\^[0-9a-f]{6})/gi)) {
       if (/^\^[0-9a-f]{6}$/i.test(part)) {
         color = part.slice(1).toLowerCase();
@@ -83,7 +87,7 @@ function renderDescription(lines) {
           fragment.append(document.createTextNode(part));
         } else {
           const span = elt("span", part);
-          span.style.color = itemInfoColors[color] ?? `#${color}`;
+          span.style.color = `var(--info-${color}, var(--info-other, ${itemInfoColors[color] ?? `#${color}`}))`;
           fragment.append(span);
         }
       }
@@ -102,13 +106,33 @@ function showItemInfo(key) {
   original.textContent = item.kr ?? "";
   original.hidden = !item.kr || item.kr === item.name;
   const body = $("item-info-body");
-  const hasDescription = item.description?.some(line => line.trim());
-  body.lang = hasDescription ? "ko" : "th";
+  const description = item.descriptionEn ?? item.description;
+  const hasDescription = description?.some(line => line.trim());
+  body.lang = item.descriptionEn ? "en" : hasDescription ? "ko" : "th";
   body.replaceChildren(hasDescription
-    ? renderDescription(item.description)
+    ? renderDescription(description)
     : "ไม่พบคำอธิบายใน iteminfo ของไคลเอนต์");
+  const source = $("item-info-source");
+  const fromCommunity = item.descriptionSource === "roenglishre";
+  source.hidden = !item.descriptionSource;
+  source.textContent = fromCommunity ? "คำแปลอังกฤษจาก " : "คำแปลฉบับทดลองจาก Item Info เกาหลี";
+  if (fromCommunity) {
+    const credit = elt("a", "ROenglishRE");
+    credit.href = "https://github.com/llchrisll/ROenglishRE";
+    credit.target = "_blank";
+    credit.rel = "noopener noreferrer";
+    source.append(credit);
+  }
+  const korean = $("item-info-korean");
+  korean.open = false;
+  korean.hidden = !item.descriptionEn || !item.description?.some(line => line.trim());
+  $("item-info-korean-text").replaceChildren();
+  if (!korean.hidden) $("item-info-korean-text").append(renderDescription(item.description));
+  const databaseLink = $("item-info-divine-pride");
+  databaseLink.hidden = !item.id;
+  if (item.id) databaseLink.href = `https://www.divine-pride.net/database/item/${item.id}`;
   $("item-info").showModal();
-  body.scrollTop = 0;
+  body.parentElement.scrollTop = 0;
 }
 
 function fillSelect(select, entries, selected) {
@@ -417,6 +441,32 @@ $("new-run").addEventListener("click", () => {
   clearRun();
   render();
 });
+
+const themeToggle = $("theme-toggle");
+const themeKey = "kro-enchant-theme";
+const root = document.documentElement;
+
+function setTheme(dark) {
+  root.dataset.theme = dark ? "dark" : "light";
+  themeToggle.setAttribute("aria-pressed", String(dark));
+}
+
+try {
+  setTheme(localStorage.getItem(themeKey) === "dark");
+} catch {
+  setTheme(false);
+}
+themeToggle.hidden = false;
+themeToggle.addEventListener("click", () => {
+  const dark = root.dataset.theme !== "dark";
+  setTheme(dark);
+  try {
+    localStorage.setItem(themeKey, root.dataset.theme);
+  } catch {
+    // The toggle still works when browser storage is unavailable.
+  }
+});
+
 fillSelect($("refine"), Array.from({ length: 21 }, (_, i) => [i, `+${i}`]));
 fillSelect($("grade"), grades.map((grade, i) => [i, grade]));
 $("count").textContent = `${number.format(index.size)} อุปกรณ์ · ${number.format(groups.length)} ตาราง`;

@@ -13,7 +13,13 @@
   <header class="mast">
     <div class="mast-inner">
       <div class="identity"><span class="sigil" aria-hidden="true">✦</span><span>RO<span class="gold">2026</span></span></div>
-      <a href="https://hazyforest.com/equipment:enchantment_system" target="_blank" rel="noopener">คู่มือ Hazy Forest</a>
+      <div class="mast-actions">
+        <a href="https://hazyforest.com/equipment:enchantment_system" target="_blank" rel="noopener">คู่มือ Hazy Forest</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false" hidden>
+          <span class="theme-symbol" aria-hidden="true"></span>
+          โหมดมืด
+        </button>
+      </div>
     </div>
   </header>
   <main class="layout">
@@ -83,6 +89,7 @@
       </aside>
     </div>
     <p class="foot muted">อัตราและต้นทุนมาจากไฟล์ <code>enchantlist.lub</code> ของไคลเอนต์ที่ให้มา ข้อมูลของเซิร์ฟเวอร์อาจต่างกัน</p>
+    <p class="translation-credit muted">เครดิตคำแปลอังกฤษ <a href="https://github.com/llchrisll/ROenglishRE" target="_blank" rel="noopener noreferrer">ROenglishRE</a> โดย zackdreaver และ llchrisll</p>
   </main>
   <dialog id="item-info" class="item-info" aria-labelledby="item-info-title">
     <header class="item-info-head">
@@ -96,7 +103,17 @@
         <button type="submit" class="item-info-close" aria-label="ปิดรายละเอียดไอเทม" autofocus>×</button>
       </form>
     </header>
-    <div id="item-info-body" class="item-info-body" lang="ko" tabindex="0" role="region" aria-label="คำอธิบายไอเทม"></div>
+    <div class="item-info-body" tabindex="0" role="region" aria-label="คำอธิบายไอเทม">
+      <div id="item-info-body" class="item-info-text"></div>
+      <p id="item-info-source" class="item-info-source muted" hidden></p>
+      <details id="item-info-korean" class="item-info-korean" hidden>
+        <summary>ดูต้นฉบับภาษาเกาหลี</summary>
+        <div id="item-info-korean-text" class="item-info-text" lang="ko"></div>
+      </details>
+    </div>
+    <footer class="item-info-footer">
+      <a id="item-info-divine-pride" target="_blank" rel="noopener noreferrer">ดูไอเทมใน Divine Pride</a>
+    </footer>
   </dialog>
 </body>
 </html>
