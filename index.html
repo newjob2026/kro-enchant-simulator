@@ -43,39 +43,54 @@
       </aside>
       <section class="panel station" aria-labelledby="item-title">
         <div class="item-head">
-          <div class="item-mark" id="item-icon" aria-hidden="true"></div>
           <div class="item-title">
-            <p class="eyebrow" id="item-id"></p>
             <h2 id="item-title"><button id="item-info-trigger" class="item-info-trigger" type="button" aria-haspopup="dialog"></button></h2>
-            <p id="conditions" class="muted"></p>
+            <p><span id="item-id" class="eyebrow"></span> <span id="conditions" class="muted"></span></p>
+          </div>
+          <div class="settings">
+            <label id="recipe-label">ตารางเอนชานต์<select id="recipe"></select></label>
+            <label>Refine<select id="refine"></select></label>
+            <label>Grade<select id="grade"></select></label>
           </div>
         </div>
-        <div class="settings">
-          <label id="recipe-label">ตารางเอนชานต์<select id="recipe"></select></label>
-          <label>Refine<select id="refine"></select></label>
-          <label>Grade<select id="grade"></select></label>
+        <div class="mode-bar">
+          <div id="modes" class="modes" role="group" aria-label="รูปแบบเอนชานต์"></div>
+          <button id="enchant-help-trigger" class="enchant-help-trigger" type="button" aria-label="วิธีดูอัตราเอนชานต์" aria-haspopup="dialog">?</button>
         </div>
         <div class="slot-wrap">
-          <h3>ลำดับช่องเอนชานต์</h3>
-          <div id="slots" class="slots"></div>
+          <div id="submodes" class="submodes" role="group" aria-label="วิธีเอนชานต์"></div>
+          <div class="equipment-stage">
+            <button class="item-mark item-info-trigger" id="item-icon" type="button"></button>
+            <div id="slots" class="slots" role="group" aria-label="ช่องเอนชานต์"></div>
+          </div>
         </div>
-        <div id="modes" class="modes" role="group" aria-label="รูปแบบเอนชานต์"></div>
+        <section class="selection-panel" aria-labelledby="selection-title">
+          <h3 id="selection-title"></h3>
+          <div class="selection-scroll">
+            <div id="choices"></div>
+            <div id="rate-table"></div>
+          </div>
+        </section>
         <div class="operation">
           <div class="operation-top">
             <div><h3 id="mode-title"></h3><p class="muted" id="mode-help"></p></div>
             <div id="chance" class="chance" hidden></div>
           </div>
-          <div id="choices"></div>
-          <div id="attempt-cost"></div>
-          <p id="notice" class="notice" aria-live="polite" hidden></p>
+          <div id="attempt-cost">
+            <div class="material-area">
+              <h3 id="material-title" hidden>วัตถุดิบ</h3>
+              <div id="attempt-materials"></div>
+            </div>
+            <p class="fee" id="attempt-fee" hidden></p>
+          </div>
           <button id="execute" class="primary" type="button"></button>
         </div>
-        <details id="rates" class="rates">
-          <summary>ดูผลลัพธ์และอัตรา</summary>
-          <div id="rate-table"></div>
-        </details>
+        <div class="station-status" role="status" aria-atomic="true">
+          <p id="notice" class="notice" hidden></p>
+          <p id="reset-status" class="muted"></p>
+        </div>
       </section>
-      <aside class="sidebar">
+      <div class="sidebar">
         <section class="panel side-panel" aria-labelledby="spent-title">
           <div class="side-heading"><h2 id="spent-title">ใช้ไปทั้งหมด</h2><span id="attempt-count" class="muted"></span></div>
           <div id="total-zeny" class="total-zeny"></div>
@@ -86,11 +101,21 @@
           <ol id="history" class="history"></ol>
           <button id="new-run" class="secondary" type="button">เริ่มจำลองใหม่</button>
         </section>
-      </aside>
+      </div>
     </div>
     <p class="foot muted">อัตราและต้นทุนมาจากไฟล์ <code>enchantlist.lub</code></p>
     <p class="translation-credit muted">เครดิตคำแปลอังกฤษ <a href="https://github.com/llchrisll/ROenglishRE" target="_blank" rel="noopener noreferrer">ROenglishRE</a> โดย zackdreaver และ llchrisll</p>
   </main>
+  <dialog id="enchant-help" class="item-info enchant-help" aria-labelledby="enchant-help-title">
+    <header class="item-info-head">
+      <h2 class="item-info-heading" id="enchant-help-title">วิธีดูอัตราเอนชานต์</h2>
+      <form method="dialog"><button class="item-info-close" aria-label="ปิดวิธีดูอัตรา">×</button></form>
+    </header>
+    <div class="item-info-body">
+      <p>ใน Random อัตราของแต่ละผลอยู่ในรายการทางขวา ใน Perfect ให้เลือกผลก่อนดูโอกาสสำเร็จและวัตถุดิบ ส่วน Reset แสดงโอกาสรีเซ็ตที่ท้ายแผง</p>
+      <p>คลิกขวาที่ไอเทม หรือกดปุ่ม ⓘ เพื่ออ่าน Item Info</p>
+    </div>
+  </dialog>
   <dialog id="item-info" class="item-info" aria-labelledby="item-info-title">
     <header class="item-info-head">
       <div class="item-info-icon" id="item-info-icon" aria-hidden="true"></div>

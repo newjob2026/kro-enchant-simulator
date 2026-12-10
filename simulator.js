@@ -5,12 +5,21 @@ const $ = id => document.getElementById(id);
 const number = new Intl.NumberFormat("en-US");
 const grades = ["ไม่มีเกรด", "D", "C", "B", "A"];
 const modes = {
-  general: ["General", "สุ่มเอนชานต์", "สุ่มเอนชานต์"],
+  general: ["Random", "สุ่มเอนชานต์", "สุ่มเอนชานต์"],
   perfect: ["Perfect", "เลือกเอนชานต์", "ใส่เอนชานต์ที่เลือก"],
-  upgrade: ["Upgrade", "อัปเกรดแบบเลือกผล", "อัปเกรดเอนชานต์"],
+  upgrade: ["Perfect Upgrade", "อัปเกรดแบบเลือกผล", "อัปเกรดเอนชานต์"],
   randomUpgrade: ["Random Upgrade", "สุ่มอัปเกรด", "สุ่มอัปเกรด"],
   reset: ["Reset", "รีเซ็ตเอนชานต์", "ลองรีเซ็ตเอนชานต์"],
 };
+const modeGroups = [
+  ["Common", ["general", "perfect"]],
+  ["Upgrade", ["upgrade", "randomUpgrade"]],
+  ["Reset", ["reset"]],
+];
+const commonModes = modeGroups[0][1];
+const upgradeModes = modeGroups[1][1];
+const socketPositions = [0, 3, 1, 2];
+const slotLabel = slot => `ช่อง ${slot + 1}`;
 const index = new Map();
 for (const group of groups) {
   for (const key of group.targets) {
@@ -57,7 +66,7 @@ function linkItemInfo(button, key) {
 function itemLabel(key, text = name(key)) {
   const button = elt("button", undefined, "item-label item-info-trigger");
   linkItemInfo(button, key);
-  button.append(itemIcon(key), elt("span", text));
+  button.append(itemIcon(key), elt("span", text, "item-name"));
   return button;
 }
 
@@ -178,6 +187,7 @@ function clearRun() {
   state.history = [];
   state.last = "";
   state.choice = "";
+  state.upgradeSlot = null;
 }
 
 function pickItem(key) {
@@ -201,8 +211,9 @@ function pickItem(key) {
 
 function pickGroup(id) {
   state.group = index.get(state.key).find(group => group.id === id);
-  state.mode = Object.keys(modes).find(mode => availableMode(mode)) ?? "general";
+  state.mode = preferredMode(Object.keys(modes)) ?? "general";
   state.choice = "";
+  state.upgradeSlot = null;
   state.last = "";
   render();
 }
@@ -212,33 +223,39 @@ function availableMode(mode) {
   return Object.values(state.group.slots).some(slot => slot[mode]);
 }
 
+function preferredMode(keys) {
+  const available = keys.filter(availableMode);
+  return available.find(key => plan(key).options.length) ?? available[0];
+}
+
 function plan(mode) {
   const { group, occupied, grade } = state;
   const slot = nextSlot();
   const config = group.slots[slot];
   if (mode === "reset") {
-    const populated = Object.keys(occupied).length > 0;
-    return { options: populated && group.reset ? [{ ...group.reset }] : [], empty: "ต้องมีเอนชานต์อย่างน้อยหนึ่งช่อง" };
+    const empty = group.reset ? "ต้องมีเอนชานต์อย่างน้อยหนึ่งช่อง" : "อุปกรณ์นี้รีเซ็ตเอนชานต์ไม่ได้";
+    return { options: group.reset ? [group.reset] : [], empty };
   }
-  if (mode === "upgrade" || mode === "randomUpgrade") {
+  if (upgradeModes.includes(mode)) {
     const options = group.order.flatMap(id => {
       const first = occupied[id];
       if (!first) return [];
       const row = group.slots[id];
       if (mode === "upgrade") {
         return (row.upgrade ?? []).filter(rule => rule.from === first).map(rule => ({
-          ...rule, slot: id, chance: 100_000, label: `ช่อง ${id} · ${name(first)} → ${name(rule.to)}`,
+          ...rule, slot: id, chance: 100_000, preview: rule.to, label: `${slotLabel(id)} · ${name(first)} → ${name(rule.to)}`,
         }));
       }
       const rule = row.randomUpgrade?.[first];
-      return rule ? [{ ...rule, slot: id, chance: 100_000, label: `ช่อง ${id} · ${name(first)}` }] : [];
+      return rule ? [{ ...rule, slot: id, chance: 100_000, preview: first, label: `${slotLabel(id)} · ${name(first)}` }] : [];
     });
     return { options, empty: "ยังไม่มีเอนชานต์ที่อัปเกรดด้วยวิธีนี้ได้" };
   }
-  const empty = slot === undefined ? "เอนชานต์ครบทุกช่องในตารางนี้แล้ว" : `ช่อง ${slot} ใช้วิธีนี้ไม่ได้ในเงื่อนไขปัจจุบัน`;
+  const empty = slot === undefined ? "เอนชานต์ครบทุกช่องในตารางนี้แล้ว" : `${slotLabel(slot)} ใช้วิธีนี้ไม่ได้ในเงื่อนไขปัจจุบัน`;
   if (mode === "perfect") {
-    return { options: (config?.perfect ?? []).map(rule => ({ ...rule, label: name(rule.to), slot, chance: 100_000 })), empty };
+    return { options: (config?.perfect ?? []).map(rule => ({ ...rule, preview: rule.to, label: name(rule.to), slot, chance: 100_000 })), empty };
   }
+  if (mode !== "general") return { options: [], empty };
   const pool = config?.general?.[grade] ?? config?.general?.[0];
   if (!pool) return { options: [], empty };
   const chance = Math.min(100_000, config.chance + (config.bonus?.[grade] ?? 0));
@@ -246,36 +263,51 @@ function plan(mode) {
 }
 
 function currentPlan() {
-  const { options, empty } = plan(state.mode);
-  return { options, action: options[Number(state.choice) || 0], empty };
+  const { options: allOptions, empty } = plan(state.mode);
+  const upgradeSlots = upgradeModes.includes(state.mode) ? new Set(allOptions.map(option => option.slot)) : new Set();
+  const options = state.upgradeSlot === null ? allOptions : allOptions.filter(option => option.slot === state.upgradeSlot);
+  const selected = options[0]?.label ? state.choice : 0;
+  return { options, selected, action: options[selected], empty, upgradeSlots };
 }
 
 function render() {
   const { group, grade, refine, mode } = state;
   const item = items[state.key];
-  $("item-icon").replaceChildren(itemIcon(state.key));
+  const icon = $("item-icon");
+  icon.replaceChildren(itemIcon(state.key));
+  linkItemInfo(icon, state.key);
+  icon.setAttribute("aria-label", `ดูรายละเอียด ${name(state.key)}`);
   $("item-id").textContent = `ITEM #${item.id}`;
   const itemInfoTrigger = $("item-info-trigger");
   itemInfoTrigger.textContent = name(state.key);
   linkItemInfo(itemInfoTrigger, state.key);
-  $("workbench").dataset.activeMode = mode;
   const gradeMin = group.grade ? `Grade ${grades[group.grade]} ขึ้นไป` : "ไม่บังคับเกรด";
   $("conditions").textContent = `ขั้นต่ำ +${group.refine} · ${gradeMin} · ตาราง #${group.id}`;
   $("refine").value = refine;
   $("grade").value = grade;
   $("recipe-label").hidden = index.get(state.key).length === 1;
   const next = nextSlot();
-  $("slots").replaceChildren(...group.order.map(slot => {
-    const filled = state.occupied[slot];
-    const tile = elt("div", undefined, `slot ${filled ? "filled" : slot === next ? "next" : ""}`);
+  const { options, selected, action, empty, upgradeSlots } = currentPlan();
+  $("slots").replaceChildren(...socketPositions.map(slot => {
+    const supported = group.order.includes(slot);
+    const filled = supported ? state.occupied[slot] : null;
+    const tile = elt("div", undefined, `slot ${filled ? "filled" : slot === next ? "next" : supported ? "" : "unavailable"}`);
+    tile.dataset.slot = slot;
     const socket = elt("span", undefined, "socket");
     socket.setAttribute("aria-hidden", "true");
     if (filled) socket.append(itemIcon(filled));
-    const result = elt("strong", filled ? name(filled) : slot === next ? "ช่องถัดไป" : "ว่าง");
-    tile.append(elt("span", `ช่อง ${slot}`, "slot-number"));
+    const result = elt("strong", filled ? name(filled) : slot === next ? "ช่องถัดไป" : supported ? "ว่าง" : "ใช้ไม่ได้");
+    tile.append(elt("span", slotLabel(slot), "slot-number"));
     if (filled) {
       const button = elt("button", undefined, "socket-info item-info-trigger");
       linkItemInfo(button, filled);
+      if (upgradeSlots.has(slot)) {
+        button.dataset.upgradeSlot = slot;
+        button.removeAttribute("aria-haspopup");
+        button.setAttribute("aria-pressed", String(state.upgradeSlot === slot));
+        button.setAttribute("aria-label", `เลือกอัปเกรด ${slotLabel(slot)} ${name(filled)}`);
+        tile.classList.add("upgradeable");
+      }
       button.append(socket, result);
       tile.append(button);
     } else {
@@ -283,60 +315,100 @@ function render() {
     }
     return tile;
   }));
-  $("modes").replaceChildren(...Object.keys(modes).filter(availableMode).map(key => {
-    const button = elt("button", modes[key][0]);
+  const family = modeGroups.find(([, keys]) => keys.includes(mode));
+  $("workbench").dataset.enchantMode = mode;
+  $("modes").replaceChildren(...modeGroups.map(([label, keys], i) => {
+    const button = elt("button", label);
+    button.type = "button";
+    button.dataset.family = i;
+    button.setAttribute("aria-pressed", String(keys.includes(mode)));
+    return button;
+  }));
+  const submodes = $("submodes");
+  submodes.hidden = family[1].length < 2;
+  submodes.replaceChildren(...family[1].map(key => {
+    const button = elt("button", key === "upgrade" ? "Perfect" : key === "randomUpgrade" ? "Random" : modes[key][0]);
     button.type = "button";
     button.dataset.mode = key;
+    const unavailableForSlot = commonModes.includes(key) && next !== undefined && !plan(key).options.length;
+    button.disabled = !availableMode(key) || unavailableForSlot;
     button.setAttribute("aria-pressed", String(key === mode));
     return button;
   }));
-  const { options, action, empty } = currentPlan();
-  const [label, title, execute] = modes[mode];
+  const [, title, execute] = modes[mode];
   $("mode-title").textContent = title;
-  $("mode-help").textContent = action?.slot !== undefined ? `ช่อง ${action.slot} · ${label}` : action ? "ล้างเอนชานต์ทุกช่องของอุปกรณ์" : empty;
-  const choices = $("choices");
-  choices.replaceChildren();
-  if (options[0]?.label) {
-    const field = elt("label", mode === "perfect" ? "เอนชานต์ที่ต้องการ" : "เอนชานต์ที่จะอัปเกรด");
-    const select = elt("select");
-    select.id = "mode-choice";
-    fillSelect(select, options.map((option, i) => [i, option.label]), Number(state.choice) || 0);
-    field.append(select);
-    choices.append(field);
-    if (action?.to) choices.append(itemLabel(action.to));
-  }
+  const resetEmpty = mode === "reset" && !Object.keys(state.occupied).length;
+  let instruction = empty;
+  if (action?.slot !== undefined) instruction = slotLabel(action.slot);
+  else if (options.length && !action) instruction = "เลือกจากรายการก่อนเริ่ม";
+  else if (action && !resetEmpty) instruction = "";
+  $("mode-help").textContent = instruction;
+  renderChoices(options, selected, action);
   $("chance").hidden = !action;
   $("chance").textContent = action && mode !== "randomUpgrade" ? `สำเร็จ ${formatChance(action.chance)}` : "สุ่มผลตามตาราง";
   $("chance").hidden ||= mode === "randomUpgrade";
-  const cost = elt("div", undefined, "cost");
+  const materials = $("attempt-materials");
+  const fee = $("attempt-fee");
+  materials.replaceChildren();
+  fee.hidden = !action;
+  $("material-title").hidden = !action?.materials.length;
   if (action) {
-    if (action.zeny) cost.append(elt("span", formatZeny(action.zeny), "chip currency"));
-    for (const [key, amount] of action.materials) {
-      const chip = elt("span", undefined, "chip");
-      chip.append(itemLabel(key, `${name(key)} × ${number.format(amount)}`));
-      cost.append(chip);
+    if (action.materials.length) {
+      const grid = elt("div", undefined, "material-grid");
+      const ordered = [...action.materials].sort(([a], [b]) => items[a].id - items[b].id);
+      for (const [key, amount] of ordered) {
+        const material = itemLabel(key);
+        material.classList.add("material-card");
+        material.append(elt("strong", `× ${number.format(amount)}`));
+        grid.append(material);
+      }
+      materials.append(grid);
     }
-    if (!cost.childElementCount) cost.append(elt("span", "ไม่มีค่าใช้จ่าย", "chip"));
+    fee.replaceChildren(elt("span", "ค่าธรรมเนียม"), elt("strong", formatZeny(action.zeny)));
   }
-  $("attempt-cost").replaceChildren(cost);
   const eligible = grade >= group.grade && refine >= group.refine;
   const notice = eligible ? state.last : `ต้องใช้ Refine +${group.refine} ขึ้นไป${group.grade ? ` และ ${gradeMin}` : ""}`;
   $("notice").hidden = !notice;
   $("notice").textContent = notice;
   $("notice").dataset.result = eligible && notice ? state.lastResult : "";
   $("execute").textContent = execute;
-  $("execute").disabled = !action || !eligible;
-  const rates = action?.outcomes;
-  const details = $("rates");
-  details.hidden = !rates;
-  $("rate-table").replaceChildren();
-  if (rates) {
+  $("execute").disabled = !action || !eligible || resetEmpty;
+  $("reset-status").textContent = group.reset ? `โอกาสรีเซ็ตสำเร็จ ${formatChance(group.reset.chance)}` : "อุปกรณ์นี้รีเซ็ตเอนชานต์ไม่ได้";
+  renderLedger();
+}
+
+function renderChoices(options, selected, action) {
+  const choices = $("choices");
+  const rates = $("rate-table");
+  choices.replaceChildren();
+  rates.replaceChildren();
+  const directUpgrade = state.mode === "randomUpgrade" && state.upgradeSlot !== null;
+  if (options[0]?.label && !directUpgrade) {
+    $("selection-title").textContent = state.mode === "perfect" ? "เลือกผลเอนชานต์" : "เลือกช่องที่จะอัปเกรด";
+    choices.replaceChildren(...options.map((option, index) => {
+      const row = elt("div", undefined, "choice-row");
+      const button = elt("button", undefined, "choice-select");
+      button.type = "button";
+      button.dataset.choice = index;
+      button.dataset.preview = option.preview;
+      button.setAttribute("aria-pressed", String(index === selected));
+      button.append(itemIcon(option.preview), elt("span", option.label));
+      const info = elt("button", "ⓘ", "choice-info item-info-trigger");
+      info.setAttribute("aria-label", `ดูรายละเอียด ${name(option.preview)}`);
+      linkItemInfo(info, option.preview);
+      row.append(button, info);
+      return row;
+    }));
+  } else {
+    $("selection-title").textContent = state.mode === "reset" ? "ผลของการรีเซ็ต" : "ผลที่เป็นไปได้";
+    if (state.mode === "reset") choices.append(elt("p", "เอนชานต์ที่ใส่ไว้จะหายทุกช่องเมื่อรีเซ็ตสำเร็จ", "muted"));
+  }
+  if (action?.outcomes) {
     const rows = elt("div", undefined, "rate-scroll");
     if (action.chance < 100_000) rows.append(line("ไม่สำเร็จ", formatChance(100_000 - action.chance)));
-    for (const [key, chance] of rates) rows.append(line(itemLabel(key), formatChance(chance * action.chance / 100_000)));
-    $("rate-table").append(rows);
+    for (const [key, chance] of action.outcomes) rows.append(line(itemLabel(key), formatChance(chance * action.chance / 100_000)));
+    rates.append(rows);
   }
-  renderLedger();
 }
 
 function line(label, value) {
@@ -394,20 +466,31 @@ function execute() {
     state.occupied[action.slot] = outcome;
     result = outcome === previous ? `${name(outcome)} · ระดับเดิม` : name(outcome);
   }
-  const slot = action.slot === undefined ? "" : ` · ช่อง ${action.slot}`;
+  const slot = action.slot === undefined ? "" : ` · ${slotLabel(action.slot)}`;
   state.history.unshift({ success, result, note: `ครั้งที่ ${state.attempts} · ${modes[state.mode][0]}${slot} · ${formatZeny(action.zeny)}` });
   state.history.length = Math.min(state.history.length, 50);
   state.last = result;
   state.lastResult = success ? "success" : "failure";
   state.choice = "";
+  state.upgradeSlot = null;
+  if (success && commonModes.includes(state.mode) && !plan(state.mode).options.length) {
+    state.mode = preferredMode(commonModes);
+  }
   render();
 }
 
 $("search").addEventListener("input", renderCatalog);
 $("workbench").addEventListener("click", event => {
   const trigger = event.target.closest("button[data-item-info]");
-  if (trigger) showItemInfo(trigger.dataset.itemInfo);
+  if (trigger && !trigger.hasAttribute("data-upgrade-slot")) showItemInfo(trigger.dataset.itemInfo);
 });
+$("workbench").addEventListener("contextmenu", event => {
+  const trigger = event.target.closest("button[data-item-info], button[data-item], button[data-preview]");
+  if (!trigger) return;
+  event.preventDefault();
+  showItemInfo(trigger.dataset.itemInfo ?? trigger.dataset.item ?? trigger.dataset.preview);
+});
+$("enchant-help-trigger").addEventListener("click", () => $("enchant-help").showModal());
 $("item-info").addEventListener("click", event => {
   const dialog = event.currentTarget;
   if (event.target !== dialog) return;
@@ -427,24 +510,50 @@ for (const field of ["refine", "grade"]) {
     render();
   });
 }
-$("modes").addEventListener("click", event => {
-  const tab = event.target.closest("[data-mode]");
-  if (!tab || state.mode === tab.dataset.mode) return;
-  state.mode = tab.dataset.mode;
+function setMode(mode) {
+  if (!mode || state.mode === mode) return;
+  state.mode = mode;
   state.choice = "";
+  state.upgradeSlot = null;
   state.last = "";
   render();
-  $("modes").querySelector('[aria-pressed="true"]').focus();
+}
+
+$("modes").addEventListener("click", event => {
+  const tab = event.target.closest("[data-family]");
+  if (!tab || tab.getAttribute("aria-pressed") === "true") return;
+  const keys = modeGroups[Number(tab.dataset.family)][1];
+  setMode(preferredMode(keys) ?? keys[0]);
+  $("modes").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 });
-$("choices").addEventListener("change", event => {
-  state.choice = event.target.value;
+$("submodes").addEventListener("click", event => {
+  const tab = event.target.closest("[data-mode]");
+  if (!tab) return;
+  setMode(tab.dataset.mode);
+  $("submodes").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+});
+$("choices").addEventListener("click", event => {
+  const choice = event.target.closest("[data-choice]");
+  if (!choice) return;
+  state.choice = Number(choice.dataset.choice);
   state.last = "";
   render();
-  $("mode-choice")?.focus();
+  $("choices").querySelector('[aria-pressed="true"]')?.focus();
+});
+$("slots").addEventListener("click", event => {
+  const button = event.target.closest("[data-upgrade-slot]");
+  if (!button) return;
+  const slot = Number(button.dataset.upgradeSlot);
+  state.upgradeSlot = state.upgradeSlot === slot ? null : slot;
+  state.choice = state.mode === "randomUpgrade" && state.upgradeSlot !== null ? 0 : "";
+  state.last = "";
+  render();
+  $("slots").querySelector(`[data-upgrade-slot="${slot}"]`)?.focus();
 });
 $("execute").addEventListener("click", execute);
 $("new-run").addEventListener("click", () => {
   clearRun();
+  state.mode = preferredMode(Object.keys(modes)) ?? "general";
   render();
 });
 
