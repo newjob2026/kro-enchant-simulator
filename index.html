@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="จำลองการเอนชานต์อุปกรณ์จากตาราง kRO Client">
+  <title>Enchant Simulator · RO2026</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="simulator.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="identity"><span class="sigil" aria-hidden="true">✦</span><span>RO<span class="gold">2026</span></span></div>
+      <a href="https://hazyforest.com/equipment:enchantment_system" target="_blank" rel="noopener">คู่มือ Hazy Forest</a>
+    </div>
+  </header>
+  <main class="layout">
+    <div class="intro">
+      <div>
+        <h1>Enchant <span>Simulator</span></h1>
+        <p>ลองเอนชานต์อุปกรณ์ ดูโอกาส และคำนวณวัตถุดิบจากข้อมูล kRO Client</p>
+      </div>
+      <div class="source-count" id="count"></div>
+    </div>
+    <noscript>เปิด JavaScript เพื่อใช้งานตัวจำลอง</noscript>
+    <div class="workbench" id="workbench" hidden>
+      <aside class="panel catalog" aria-labelledby="catalog-title">
+        <div class="catalog-head">
+          <h2 id="catalog-title">อุปกรณ์</h2>
+          <label for="search" class="sr-only">ค้นหาอุปกรณ์</label>
+          <input id="search" type="search" placeholder="ค้นหาชื่อ / Item ID" autocomplete="off">
+          <p class="muted count-label" id="search-count"></p>
+        </div>
+        <div id="catalog-list" class="catalog-list"></div>
+      </aside>
+      <section class="panel station" aria-labelledby="item-title">
+        <div class="item-head">
+          <div class="item-mark" id="item-icon" aria-hidden="true"></div>
+          <div class="item-title">
+            <p class="eyebrow" id="item-id"></p>
+            <h2 id="item-title"><button id="item-info-trigger" class="item-info-trigger" type="button" aria-haspopup="dialog"></button></h2>
+            <p id="conditions" class="muted"></p>
+          </div>
+        </div>
+        <div class="settings">
+          <label id="recipe-label">ตารางเอนชานต์<select id="recipe"></select></label>
+          <label>Refine<select id="refine"></select></label>
+          <label>Grade<select id="grade"></select></label>
+        </div>
+        <div class="slot-wrap">
+          <h3>ลำดับช่องเอนชานต์</h3>
+          <div id="slots" class="slots"></div>
+        </div>
+        <div id="modes" class="modes" role="group" aria-label="รูปแบบเอนชานต์"></div>
+        <div class="operation">
+          <div class="operation-top">
+            <div><h3 id="mode-title"></h3><p class="muted" id="mode-help"></p></div>
+            <div id="chance" class="chance" hidden></div>
+          </div>
+          <div id="choices"></div>
+          <div id="attempt-cost"></div>
+          <p id="notice" class="notice" aria-live="polite" hidden></p>
+          <button id="execute" class="primary" type="button"></button>
+        </div>
+        <details id="rates" class="rates">
+          <summary>ดูผลลัพธ์และอัตรา</summary>
+          <div id="rate-table"></div>
+        </details>
+      </section>
+      <aside class="sidebar">
+        <section class="panel side-panel" aria-labelledby="spent-title">
+          <div class="side-heading"><h2 id="spent-title">ใช้ไปทั้งหมด</h2><span id="attempt-count" class="muted"></span></div>
+          <div id="total-zeny" class="total-zeny"></div>
+          <div id="total-materials"></div>
+        </section>
+        <section class="panel side-panel" aria-labelledby="history-title">
+          <div class="side-heading"><h2 id="history-title">ประวัติการลอง</h2></div>
+          <ol id="history" class="history"></ol>
+          <button id="new-run" class="secondary" type="button">เริ่มจำลองใหม่</button>
+        </section>
+      </aside>
+    </div>
+    <p class="foot muted">อัตราและต้นทุนมาจากไฟล์ <code>enchantlist.lub</code> ของไคลเอนต์ที่ให้มา ข้อมูลของเซิร์ฟเวอร์อาจต่างกัน</p>
+  </main>
+  <dialog id="item-info" class="item-info" aria-labelledby="item-info-title">
+    <header class="item-info-head">
+      <div class="item-info-icon" id="item-info-icon" aria-hidden="true"></div>
+      <div class="item-info-heading">
+        <p class="eyebrow" id="item-info-id"></p>
+        <h2 id="item-info-title"></h2>
+        <p id="item-info-original" class="muted" lang="ko" hidden></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="item-info-close" aria-label="ปิดรายละเอียดไอเทม" autofocus>×</button>
+      </form>
+    </header>
+    <div id="item-info-body" class="item-info-body" lang="ko" tabindex="0" role="region" aria-label="คำอธิบายไอเทม"></div>
+  </dialog>
+</body>
+</html>
