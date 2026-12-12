@@ -38,9 +38,38 @@ const sortedItems = [...index.keys()]
   .map(key => [key, [key, name(key), items[key].id, items[key].kr].join(" ").toLowerCase()]);
 
 const state = { key: "", occupied: {}, attempts: 0, zeny: 0, spent: new Map(), history: [] };
+const runKey = "kro-enchant-run-v1";
+const historyLimit = 50;
 const formatChance = rate => `${(rate / 1000).toFixed(rate % 10 === 0 ? 2 : 3)}%`;
 const formatZeny = value => `${number.format(value)} z`;
 const nextSlot = () => state.group.order.find(slot => !state.occupied[slot]);
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
+
+function readRun() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(runKey));
+    return index.has(saved?.key) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRun() {
+  const status = $("save-status");
+  try {
+    localStorage.setItem(runKey, JSON.stringify({
+      ...state, group: state.group.id, spent: [...state.spent], search: $("search").value,
+    }));
+    status.textContent = "บันทึกรอบนี้ในเบราว์เซอร์แล้ว";
+  } catch {
+    status.textContent = "เบราว์เซอร์บันทึกรอบนี้ไม่ได้";
+  }
+}
+
+function updateRun() {
+  render();
+  saveRun();
+}
 
 function elt(tag, text, className) {
   const el = document.createElement(tag);
@@ -186,19 +215,56 @@ function clearRun() {
   state.spent.clear();
   state.history = [];
   state.last = "";
+  state.lastResult = "";
   state.choice = "";
   state.upgradeSlot = null;
 }
 
-function pickItem(key) {
+function restoreRun(saved) {
+  for (const field of ["refine", "grade"]) {
+    if (isCount(saved[field]) && saved[field] < $(field).options.length) state[field] = saved[field];
+  }
+  for (const slot of socketPositions) {
+    const key = saved.occupied?.[slot];
+    if (typeof key === "string" && Object.hasOwn(items, key)) state.occupied[slot] = key;
+  }
+  if (isCount(saved.attempts)) state.attempts = saved.attempts;
+  if (isCount(saved.zeny)) state.zeny = saved.zeny;
+  if (Array.isArray(saved.spent)) {
+    for (const row of saved.spent) {
+      if (!Array.isArray(row)) continue;
+      const [key, amount] = row;
+      if (typeof key === "string" && Object.hasOwn(items, key) && isCount(amount)) state.spent.set(key, amount);
+    }
+  }
+  if (Array.isArray(saved.history)) {
+    state.history = saved.history.slice(0, historyLimit).filter(entry =>
+      typeof entry?.success === "boolean" && typeof entry.result === "string" && typeof entry.note === "string");
+  }
+  if (saved.last && saved.last === state.history[0]?.result) {
+    state.last = saved.last;
+    state.lastResult = state.history[0].success ? "success" : "failure";
+  }
+  state.mode = typeof saved.mode === "string" && Object.hasOwn(modes, saved.mode)
+    ? saved.mode : preferredMode(Object.keys(modes)) ?? "general";
+  if (currentPlan().upgradeSlots.has(saved.upgradeSlot)) state.upgradeSlot = saved.upgradeSlot;
+  if (isCount(saved.choice) && currentPlan().options[saved.choice]?.label) state.choice = saved.choice;
+  if (typeof saved.search === "string") $("search").value = saved.search;
+  $("save-status").textContent = "เปิดรอบที่บันทึกไว้แล้ว";
+}
+
+function pickItem(key, saved = null) {
   if (key === state.key) return;
   state.key = key;
   clearRun();
   const recipes = index.get(key);
-  state.refine = recipes[0].refine;
-  state.grade = recipes[0].grade;
+  state.group = recipes.find(group => group.id === saved?.group) ?? recipes[0];
+  state.refine = state.group.refine;
+  state.grade = state.group.grade;
+  state.mode = preferredMode(Object.keys(modes)) ?? "general";
   fillSelect($("recipe"), recipes.map(group => [group.id, recipeName(group)]));
-  pickGroup(recipes[0].id);
+  if (saved) restoreRun(saved);
+  render();
   const list = $("catalog-list");
   list.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
   for (const option of list.querySelectorAll("[data-item]")) {
@@ -215,7 +281,7 @@ function pickGroup(id) {
   state.choice = "";
   state.upgradeSlot = null;
   state.last = "";
-  render();
+  updateRun();
 }
 
 function availableMode(mode) {
@@ -283,6 +349,7 @@ function render() {
   linkItemInfo(itemInfoTrigger, state.key);
   const gradeMin = group.grade ? `Grade ${grades[group.grade]} ขึ้นไป` : "ไม่บังคับเกรด";
   $("conditions").textContent = `ขั้นต่ำ +${group.refine} · ${gradeMin} · ตาราง #${group.id}`;
+  $("recipe").value = group.id;
   $("refine").value = refine;
   $("grade").value = grade;
   $("recipe-label").hidden = index.get(state.key).length === 1;
@@ -430,7 +497,7 @@ function renderLedger() {
       return row;
     })
     : [elt("li", "ยังไม่มีผลการจำลอง", "muted")]));
-  $("new-run").disabled = state.attempts === 0;
+  $("new-run").disabled = state.attempts === 0 && state.choice === "" && state.upgradeSlot === null;
 }
 
 function roll() {
@@ -468,7 +535,7 @@ function execute() {
   }
   const slot = action.slot === undefined ? "" : ` · ${slotLabel(action.slot)}`;
   state.history.unshift({ success, result, note: `ครั้งที่ ${state.attempts} · ${modes[state.mode][0]}${slot} · ${formatZeny(action.zeny)}` });
-  state.history.length = Math.min(state.history.length, 50);
+  state.history.length = Math.min(state.history.length, historyLimit);
   state.last = result;
   state.lastResult = success ? "success" : "failure";
   state.choice = "";
@@ -476,10 +543,13 @@ function execute() {
   if (success && commonModes.includes(state.mode) && !plan(state.mode).options.length) {
     state.mode = preferredMode(commonModes);
   }
-  render();
+  updateRun();
 }
 
-$("search").addEventListener("input", renderCatalog);
+$("search").addEventListener("input", () => {
+  renderCatalog();
+  saveRun();
+});
 $("workbench").addEventListener("click", event => {
   const trigger = event.target.closest("button[data-item-info]");
   if (trigger && !trigger.hasAttribute("data-upgrade-slot")) showItemInfo(trigger.dataset.itemInfo);
@@ -499,7 +569,9 @@ $("item-info").addEventListener("click", event => {
 });
 $("catalog-list").addEventListener("click", event => {
   const item = event.target.closest("[data-item]");
-  if (item) pickItem(item.dataset.item);
+  if (!item || item.dataset.item === state.key) return;
+  pickItem(item.dataset.item);
+  saveRun();
 });
 $("recipe").addEventListener("change", event => pickGroup(Number(event.target.value)));
 for (const field of ["refine", "grade"]) {
@@ -507,7 +579,7 @@ for (const field of ["refine", "grade"]) {
     state[field] = Number(event.target.value);
     state.choice = "";
     state.last = "";
-    render();
+    updateRun();
   });
 }
 function setMode(mode) {
@@ -516,7 +588,7 @@ function setMode(mode) {
   state.choice = "";
   state.upgradeSlot = null;
   state.last = "";
-  render();
+  updateRun();
 }
 
 $("modes").addEventListener("click", event => {
@@ -537,7 +609,7 @@ $("choices").addEventListener("click", event => {
   if (!choice) return;
   state.choice = Number(choice.dataset.choice);
   state.last = "";
-  render();
+  updateRun();
   $("choices").querySelector('[aria-pressed="true"]')?.focus();
 });
 $("slots").addEventListener("click", event => {
@@ -547,14 +619,15 @@ $("slots").addEventListener("click", event => {
   state.upgradeSlot = state.upgradeSlot === slot ? null : slot;
   state.choice = state.mode === "randomUpgrade" && state.upgradeSlot !== null ? 0 : "";
   state.last = "";
-  render();
+  updateRun();
   $("slots").querySelector(`[data-upgrade-slot="${slot}"]`)?.focus();
 });
 $("execute").addEventListener("click", execute);
 $("new-run").addEventListener("click", () => {
+  if (!confirm("ล้างผลเอนชานต์ ประวัติ และค่าใช้จ่ายของรอบนี้ แล้วเริ่มจำลองใหม่ใช่ไหม?")) return;
   clearRun();
   state.mode = preferredMode(Object.keys(modes)) ?? "general";
-  render();
+  updateRun();
 });
 
 const themeToggle = $("theme-toggle");
@@ -566,11 +639,7 @@ function setTheme(dark) {
   themeToggle.setAttribute("aria-pressed", String(dark));
 }
 
-try {
-  setTheme(localStorage.getItem(themeKey) === "dark");
-} catch {
-  setTheme(false);
-}
+setTheme(root.dataset.theme === "dark");
 themeToggle.hidden = false;
 themeToggle.addEventListener("click", () => {
   const dark = root.dataset.theme !== "dark";
@@ -585,6 +654,9 @@ themeToggle.addEventListener("click", () => {
 fillSelect($("refine"), Array.from({ length: 21 }, (_, i) => [i, `+${i}`]));
 fillSelect($("grade"), grades.map((grade, i) => [i, grade]));
 $("count").textContent = `${number.format(index.size)} อุปกรณ์ · ${number.format(groups.length)} ตาราง`;
-pickItem(index.has("Gray_W_Suits") ? "Gray_W_Suits" : sortedItems[0][0]);
+const savedRun = readRun();
+const defaultItem = index.has("Gray_W_Suits") ? "Gray_W_Suits" : sortedItems[0][0];
+pickItem(savedRun?.key ?? defaultItem, savedRun);
 renderCatalog();
 $("workbench").hidden = false;
+$("new-run").hidden = false;

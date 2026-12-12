@@ -1,7 +1,17 @@
 <!doctype html>
-<html lang="th">
+<html lang="th" data-theme="light">
 <head>
   <meta charset="utf-8">
+  <script>
+    // Restore the theme before the stylesheet and deferred simulator load.
+    try {
+      if (localStorage.getItem("kro-enchant-theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch {
+      // Keep the default theme when browser storage is unavailable.
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="จำลองการเอนชานต์อุปกรณ์จากตาราง kRO Client">
   <title>Enchant Simulator · RO2026</title>
@@ -19,6 +29,7 @@
           <span class="theme-symbol" aria-hidden="true"></span>
           โหมดมืด
         </button>
+        <button id="new-run" class="run-reset" type="button" hidden disabled>เริ่มจำลองใหม่</button>
       </div>
     </div>
   </header>
@@ -90,18 +101,26 @@
           <p id="reset-status" class="muted"></p>
         </div>
       </section>
-      <div class="sidebar">
-        <section class="panel side-panel" aria-labelledby="spent-title">
-          <div class="side-heading"><h2 id="spent-title">ใช้ไปทั้งหมด</h2><span id="attempt-count" class="muted"></span></div>
-          <div id="total-zeny" class="total-zeny"></div>
-          <div id="total-materials"></div>
-        </section>
-        <section class="panel side-panel" aria-labelledby="history-title">
-          <div class="side-heading"><h2 id="history-title">ประวัติการลอง</h2></div>
-          <ol id="history" class="history"></ol>
-          <button id="new-run" class="secondary" type="button">เริ่มจำลองใหม่</button>
-        </section>
-      </div>
+      <section class="panel run-summary" aria-labelledby="run-title">
+        <header class="run-summary-head">
+          <h2 id="run-title">สรุปรอบนี้</h2>
+          <div class="run-totals">
+            <div><span class="muted">จำนวนครั้ง</span><strong id="attempt-count"></strong></div>
+            <div><span class="muted">Zeny ที่ใช้</span><strong id="total-zeny"></strong></div>
+          </div>
+          <p id="save-status" class="muted"></p>
+        </header>
+        <div class="run-details">
+          <section class="run-materials" aria-labelledby="spent-title">
+            <h3 id="spent-title">วัตถุดิบที่ใช้</h3>
+            <div id="total-materials"></div>
+          </section>
+          <section class="run-history" aria-labelledby="history-title">
+            <h3 id="history-title">ประวัติการลอง</h3>
+            <ol id="history" class="history"></ol>
+          </section>
+        </div>
+      </section>
     </div>
     <p class="foot muted">อัตราและต้นทุนมาจากไฟล์ <code>enchantlist.lub</code></p>
     <p class="translation-credit muted">เครดิตคำแปลอังกฤษ <a href="https://github.com/llchrisll/ROenglishRE" target="_blank" rel="noopener noreferrer">ROenglishRE</a> โดย zackdreaver และ llchrisll</p>
